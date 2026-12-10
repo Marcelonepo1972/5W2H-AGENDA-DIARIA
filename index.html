@@ -395,7 +395,7 @@ body.admin .aba.so-admin{display:inline-block}
           <tbody id="corpoColab"></tbody>
         </table>
       </div>
-      <div class="nota-painel">Conta só demandas concluídas. Apoio leva os mesmos pontos da rotina. Aderência = dias úteis com pelo menos um lançamento ÷ dias úteis do período. Pontos e meta valem só para Daniel, Gustavo e Ícaro (produtividade).</div>
+      <div class="nota-painel">Conta só demandas concluídas. Lançamento com mais de 1 dia útil de atraso (Início x dia do lançamento) fica só para registro e não pontua (regra vale para lançamentos a partir de 11/12/2026). Apoio leva os mesmos pontos da rotina. Aderência = dias úteis com pelo menos um lançamento ÷ dias úteis do período. Pontos e meta valem só para Daniel, Gustavo e Ícaro (produtividade).</div>
     </div>
   </section>
 
@@ -1108,6 +1108,12 @@ const META_PONTOS = 600;
 const PREMIADOS = ["Daniel","Gustavo","Ícaro"];
 const INICIO_AGENDA = "2026-07-02";
 
+/* Regra de lançamento em atraso (vale para demandas lançadas a partir de REGRA_ATRASO_DESDE):
+   até ATRASO_MAX dia(s) útil(eis) entre o Início e o dia do lançamento -> pontua
+   acima disso -> fica só para registro (0 ponto) */
+const ATRASO_MAX = 1;
+const REGRA_ATRASO_DESDE = "2026-12-11";
+
 /* Login: hash SHA-256 da matrícula de cada colaborador (a matrícula em si não fica no código) */
 const SENHAS = {
  "Atina": "4f40bfd4fbe54b5ec254761c3ea3a58a8040615867479b13232e94074c5e9451",
@@ -1297,10 +1303,28 @@ function rotinaDe(d){
 }
 function pontosDe(d){
   if(d.status !== "Concluído") return 0;
+  if(foraDoPrazo(d)) return 0;                                         // lançado com atraso: só registro
   if(d.pontos !== undefined && d.pontos !== null && d.pontos !== "") return Number(d.pontos) || 0; // gravado na conclusão
   if(d.rotina === AVULSA) return 0;                                    // avulsa aguardando peso
   const r = rotinaDe(d);                                               // demandas antigas
   return r && r.peso ? Number(r.peso) : 0;
+}
+// Data local (AAAA-MM-DD) de um timestamp ISO
+function dataLocal(iso){
+  if(!iso) return "";
+  const h = new Date(iso);
+  return h.getFullYear()+"-"+String(h.getMonth()+1).padStart(2,"0")+"-"+String(h.getDate()).padStart(2,"0");
+}
+// Dias úteis entre o Início da demanda e o dia em que foi lançada (0 = lançou no mesmo dia)
+function diasAtraso(d){
+  const lanc = dataLocal(d.criadoEm);
+  if(!d.inicio || !lanc || lanc <= d.inicio) return 0;
+  let n = 0; const x = new Date(d.inicio+"T12:00:00"), f = new Date(lanc+"T12:00:00");
+  while(x < f){ x.setDate(x.getDate()+1); const w = x.getDay(); if(w && w<6) n++; }
+  return n;
+}
+function foraDoPrazo(d){
+  return dataLocal(d.criadoEm) >= REGRA_ATRASO_DESDE && diasAtraso(d) > ATRASO_MAX;
 }
 function aguardandoPeso(d){
   return d.status === "Concluído" && d.rotina === AVULSA && (d.pontos === undefined || d.pontos === null || d.pontos === "");
@@ -1326,7 +1350,7 @@ function renderizarColab(){
   }
   const uteis = Math.max(diasUteis(de, ate), 1);
   const linhas = EQUIPE.map(nome => {
-    let resp = 0, apoio = 0, pts = 0, aguard = 0; const dias = new Set();
+    let resp = 0, apoio = 0, pts = 0, aguard = 0, atrasadas = 0; const dias = new Set();
     Object.values(demandas).forEach(d => {
       const envolvido = d.quem === nome || d.quem2 === nome;
       if(!envolvido) return;
@@ -1340,8 +1364,9 @@ function renderizarColab(){
       if(d.quem === nome) resp++; else apoio++;
       pts += pontosDe(d);
       if(aguardandoPeso(d)) aguard++;
+      if(foraDoPrazo(d)) atrasadas++;
     });
-    return { nome, resp, apoio, total: resp+apoio, pts, aguard, ader: Math.round(dias.size/uteis*100) };
+    return { nome, resp, apoio, total: resp+apoio, pts, aguard, atrasadas, ader: Math.round(dias.size/uteis*100) };
   }).sort((a,b) => (PREMIADOS.includes(b.nome)-PREMIADOS.includes(a.nome)) || b.pts - a.pts || b.total - a.total);
 
   const fmt = n => n.toLocaleString("pt-BR");
@@ -1352,7 +1377,7 @@ function renderizarColab(){
       ? '<span class="barra-meta"><span class="'+(l.pts>=META_PONTOS?"ok":"")+'" style="width:'+pct+'%"></span></span>'+Math.round(l.pts/META_PONTOS*100)+'%'
       : (premiado ? '<span style="color:var(--cz-500)">escolha um mês</span>' : '-');
     const classeAder = l.ader >= 80 ? "ader-boa" : l.ader >= 50 ? "ader-media" : "ader-baixa";
-    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td>'+(premiado ? '<strong>'+fmt(l.pts)+'</strong>'+(l.aguard ? '<span class="aguardando">'+l.aguard+' avulsa(s) aguardando peso</span>' : '') : '-')+'</td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
+    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td>'+(premiado ? '<strong>'+fmt(l.pts)+'</strong>'+(l.aguard ? '<span class="aguardando">'+l.aguard+' avulsa(s) aguardando peso</span>' : '')+(l.atrasadas ? '<span class="aguardando" style="color:var(--vrm)">'+l.atrasadas+' lançada(s) com atraso, sem ponto</span>' : '') : '-')+'</td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
   }).join("");
 }
 document.getElementById("fMesColab").addEventListener("change", renderizarColab);
@@ -1485,7 +1510,7 @@ function renderizarTabela(){
     const classeProj = d.projeto==="Sustentabilidade" ? "p-sus" : d.projeto==="Log. Reversa" ? "p-rev" : "";
     return `<tr onclick="abrirModal('${id}')">
       <td class="num-item">${d.item||"-"}</td>
-      <td class="td-oque"><div class="obj">${esc(d.objetivo)}${rotinaDe(d)&&rotinaDe(d).peso ? '<span class="tag-peso">'+rotinaDe(d).peso+' pts</span>' : ''}</div><div class="det">${esc(d.oque)}</div></td>
+      <td class="td-oque"><div class="obj">${esc(d.objetivo)}${foraDoPrazo(d) ? '<span class="tag-peso" style="color:var(--vrm);background:var(--vrm-suave)">atraso: só registro</span>' : (rotinaDe(d)&&rotinaDe(d).peso ? '<span class="tag-peso">'+rotinaDe(d).peso+' pts</span>' : '')}</div><div class="det">${esc(d.oque)}</div></td>
       <td>${esc(d.quem)}${d.quem2 ? '<div style="font-size:.72rem;color:var(--cz-500)">+ '+esc(d.quem2)+'</div>':''}</td>
       <td>${formatarData(d.inicio)}</td>
       <td>${formatarData(d.fim)}</td>
@@ -1588,6 +1613,8 @@ function abrirModal(id){
   document.getElementById("mQuem2").value    = d?.quem2 || "";
   document.getElementById("mOnde").value     = d?.onde || "";
   document.getElementById("mInicio").value   = d?.inicio || hojeISO();
+  // Depois de lançada, só administrador muda o Início (evita "ajustar" a data para fugir do atraso)
+  document.getElementById("mInicio").disabled = !!d && !ehAdmin();
   document.getElementById("mFim").value      = d?.fim || hojeISO();
   document.getElementById("mComo").value     = d?.como || "";
   document.getElementById("mQuanto").value   = d?.quanto || "";
@@ -1684,6 +1711,13 @@ function salvarDemanda(){
   }
   if(anterior.audit) dados.audit = anterior.audit; // set() não pode apagar o histórico
 
+  // Aviso de lançamento em atraso (não bloqueia: registra, mas não pontua)
+  if(!idEditando){
+    const atr = diasAtraso({ inicio: dados.inicio, criadoEm: dados.criadoEm });
+    if(atr > ATRASO_MAX && hojeISO() >= REGRA_ATRASO_DESDE){
+      if(!confirm("Este lançamento está " + atr + " dia(s) útil(eis) atrasado.\n\nEle será registrado, mas NÃO vai pontuar.\n\nDeseja salvar mesmo assim?")) return;
+    }
+  }
   // Sem config: mantém só em memória para o usuário testar a interface
   if(!db){
     const id = idEditando || ("local_" + Date.now());
