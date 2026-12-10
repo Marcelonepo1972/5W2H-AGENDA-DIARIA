@@ -299,6 +299,19 @@ tbody tr:hover{background:var(--lar-suave)}
 .nota-painel{font-size:.72rem;color:var(--cz-500);margin-top:8px}
 .tag-peso{font-size:.68rem;font-weight:800;color:var(--lar-forte);background:var(--lar-suave);padding:2px 8px;border-radius:6px;margin-left:6px;white-space:nowrap}
 
+/* ============ ROTINAS (ADMIN) ============ */
+.so-admin{display:none}
+body.admin .so-admin{display:revert}
+body.admin .aba.so-admin{display:inline-block}
+.caixa-avulsa{grid-column:1/-1;background:var(--lar-suave);border:1px dashed var(--lar);border-radius:10px;padding:12px 14px;display:none;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.caixa-avulsa.ativa{display:flex}
+.caixa-avulsa .campo{min-width:160px}
+.caixa-avulsa .info{font-size:.74rem;color:var(--cz-700);flex:1;min-width:200px}
+.tab-rotinas td,.tab-rotinas th{text-align:left}
+.tab-rotinas td.num{text-align:center;font-weight:800}
+.tab-rotinas tr.inativa td{opacity:.45}
+.aguardando{font-size:.68rem;font-weight:700;color:#B7791F;display:block}
+
 /* Aviso de configuração pendente */
 .aviso-config{
   background:var(--vrm-suave);border:1px solid #F3C2C2;color:var(--vrm);
@@ -338,6 +351,7 @@ tbody tr:hover{background:var(--lar-suave)}
 <nav>
   <button class="aba ativa" data-tela="dashboard" onclick="trocarTela('dashboard')">Dashboard</button>
   <button class="aba" data-tela="lista" onclick="trocarTela('lista')">Demandas</button>
+  <button class="aba so-admin" data-tela="rotinas" onclick="trocarTela('rotinas')">Rotinas</button>
 </nav>
 
 <main>
@@ -381,11 +395,27 @@ tbody tr:hover{background:var(--lar-suave)}
           <tbody id="corpoColab"></tbody>
         </table>
       </div>
-      <div class="nota-painel">Conta só demandas concluídas. Apoio leva os mesmos pontos da rotina. Aderência = dias úteis com pelo menos um lançamento ÷ dias úteis do período. Meta de pontos vale para Daniel, Gustavo e Ícaro.</div>
+      <div class="nota-painel">Conta só demandas concluídas. Apoio leva os mesmos pontos da rotina. Aderência = dias úteis com pelo menos um lançamento ÷ dias úteis do período. Pontos e meta valem só para Daniel, Gustavo e Ícaro (produtividade).</div>
     </div>
   </section>
 
   <!-- ================= TELA LISTA ================= -->
+  <!-- ================= TELA ROTINAS (ADMIN) ================= -->
+  <section id="tela-rotinas" class="tela">
+    <div class="painel">
+      <div class="cab-painel" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <h3 style="margin:0">Catálogo de rotinas</h3>
+        <button class="btn btn-lar" onclick="abrirRotina()">+ Nova rotina</button>
+      </div>
+      <div style="overflow:auto">
+        <table class="tab-colab tab-rotinas">
+          <thead><tr><th>Rotina</th><th>Peso</th><th>Frequência</th><th>Responsável padrão</th><th>Projeto</th><th>Situação</th><th></th></tr></thead>
+          <tbody id="corpoRotinas"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section id="tela-lista" class="tela">
     <div class="filtros">
       <div class="campo">
@@ -448,6 +478,34 @@ tbody tr:hover{background:var(--lar-suave)}
     </div>
   </section>
 </main>
+
+<!-- ================= MODAL ROTINA (ADMIN) ================= -->
+<div class="fundo-modal" id="fundoRotina" style="z-index:120" onclick="if(event.target===this)fecharRotina()">
+  <div class="modal">
+    <div class="modal-topo">
+      <h2 id="tituloRotina">Nova rotina</h2>
+      <button class="btn btn-fant btn-mini" onclick="fecharRotina()">✕ Fechar</button>
+    </div>
+    <div class="modal-corpo">
+      <div class="grade-form">
+        <div class="campo larga"><label>Título da rotina *</label><input type="text" id="rTitulo" placeholder="Ex.: Tratativa de Fluigs"></div>
+        <div class="campo"><label>Peso (pontos) *</label>
+          <select id="rPeso"><option value="0">0 (não pontua)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        <div class="campo"><label>Frequência *</label>
+          <select id="rFreq"><option>Diária</option><option>Semanal</option><option>Mensal</option><option>Quando ocorrer</option></select></div>
+        <div class="campo"><label>Responsável padrão</label><select id="rQuem"></select></div>
+        <div class="campo"><label>Projeto *</label><select id="rProjeto"></select></div>
+        <div class="campo larga"><label>O quê? (vem preenchido)</label><textarea id="rOque"></textarea></div>
+        <div class="campo larga"><label>Por quê?</label><textarea id="rPorque"></textarea></div>
+        <div class="campo"><label>Onde?</label><input type="text" id="rOnde"></div>
+        <div class="campo"><label>Como?</label><input type="text" id="rComo"></div>
+        <div class="campo"><label>Situação</label><select id="rAtiva"><option value="1">Ativa (aparece na lista)</option><option value="0">Desativada</option></select></div>
+      </div>
+      <div class="nota-painel">Mudar o peso vale para as próximas conclusões. O que já foi concluído mantém os pontos da época.</div>
+    </div>
+    <div class="modal-rodape"><div class="direita"><button class="btn btn-lar" onclick="salvarRotina()">Salvar rotina</button></div></div>
+  </div>
+</div>
 
 <!-- ================= MODAL DEMANDA ================= -->
 <div class="fundo-modal" id="fundoModal" onclick="if(event.target===this)fecharModal()">
@@ -534,6 +592,13 @@ tbody tr:hover{background:var(--lar-suave)}
           <textarea id="mEvidencia" placeholder="E-mail enviado, print, painel limpo, link..."></textarea>
         </div>
 
+        <div class="caixa-avulsa" id="caixaAvulsa">
+          <div class="campo"><label>Peso da avulsa (admin)</label>
+            <select id="mPesoAvulsa"><option value="">Aguardando peso</option><option value="0">0 (não pontua)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+          <div class="info">Demanda fora do catálogo. Defina o peso só desta demanda, ou transforme em rotina para ela aparecer na lista de todos.</div>
+          <button class="btn btn-fant" onclick="transformarEmRotina()">Transformar em rotina</button>
+        </div>
+
         <div class="divisor-secao">Comentários</div>
         <div class="campo larga">
           <div class="lista-coment" id="listaComent"></div>
@@ -599,7 +664,7 @@ const PROJETOS = ["Log. Reversa","Sustentabilidade","Geral / Administrativo"];
    peso null = rotina sem pontuação definida (conta 0 ponto).
    Para incluir/alterar rotina ou peso, edite esta lista.
    ===================================================================== */
-const ROTINAS = [
+const ROTINAS_PADRAO = [
  {
   "titulo": "Ajuste de Estoque",
   "peso": 5,
@@ -1031,6 +1096,12 @@ const ROTINAS = [
  }
 ];
 const AVULSA = "__avulsa__";
+const ADMINS = ["Marcelo","Cinthia","Yasser"];
+// Catálogo em uso: vem do banco (nó rotinas); se vazio, usa o padrão acima
+let ROTINAS = ROTINAS_PADRAO.map(r => Object.assign({ id: slugRotina(r.titulo), freq: "Diária", ativa: true }, r, { peso: r.peso || 0 }));
+let idRotinaEditando = null;
+function slugRotina(t){ return (t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,60); }
+function ehAdmin(){ return ADMINS.includes(USUARIO); }
 
 // Meta mensal de pontos e quem participa da premiação
 const META_PONTOS = 600;
@@ -1111,9 +1182,12 @@ function setConexao(ok, texto){
 // Carga completa via .once (padrão dos seus outros apps)
 function carregarDados(){
   if(!db){ renderizarTudo(); return; }
-  db.ref(NO_RAIZ + "/demandas").once("value")
-    .then(snap => {
+  Promise.all([db.ref(NO_RAIZ + "/demandas").once("value"), db.ref(NO_RAIZ + "/rotinas").once("value")])
+    .then(([snap, snapR]) => {
       demandas = snap.val() || {};
+      const rot = snapR.val();
+      if(rot){ ROTINAS = Object.entries(rot).map(([id,r]) => Object.assign({}, r, { id })); }
+      else if(ehAdmin()){ semearRotinas(); } // primeira vez: grava o catálogo padrão no banco
       renderizarTudo();
       mostrarToast("Dados atualizados");
     })
@@ -1171,6 +1245,7 @@ function renderizarTudo(){
   desenharGraficos();
   renderizarTabela();
   renderizarColab();
+  renderizarRotinas();
 }
 
 // Preenche os selects de responsável e projeto (filtros + modal)
@@ -1191,8 +1266,9 @@ function preencherSelects(){
   // Rotinas do catálogo + avulsa
   const r = document.getElementById("mRotina"), vr = r.value;
   r.innerHTML = '<option value="">Selecione a rotina...</option>'
-    + ROTINAS.map(x => '<option value="'+esc(x.titulo)+'">'+esc(x.titulo)+(x.peso ? ' · '+x.peso+' pts' : '')+'</option>').join('')
-    + '<option value="'+AVULSA+'">Outra (avulsa, sem pontuação)</option>';
+    + ROTINAS.filter(x => x.ativa !== false).sort((a,b)=>a.titulo.localeCompare(b.titulo,"pt-BR"))
+        .map(x => '<option value="'+esc(x.titulo)+'">'+esc(x.titulo)+(x.peso ? ' · '+x.peso+' pts' : '')+'</option>').join('')
+    + '<option value="'+AVULSA+'">Outra (avulsa: o peso é definido pelo administrador)</option>';
   r.value = vr;
   // Meses do painel por colaborador
   const fm = document.getElementById("fMesColab"), vm = fm.value;
@@ -1214,15 +1290,20 @@ function normalizar(t){
 // Rotina da demanda: campo gravado (novas) ou encaixe pelo título (antigas)
 function rotinaDe(d){
   if(d.rotina === AVULSA) return null;
-  if(d.rotina) return ROTINAS.find(r => r.titulo === d.rotina) || null;
+  if(d.rotina) return ROTINAS.find(r => r.titulo === d.rotina) || null; // inclui desativadas
   const t = normalizar(d.objetivo);
   const hit = LEGADO.find(([rx]) => rx.test(t));
   return hit ? ROTINAS.find(r => r.titulo === hit[1]) || null : null;
 }
 function pontosDe(d){
   if(d.status !== "Concluído") return 0;
-  const r = rotinaDe(d);
-  return r && r.peso ? r.peso : 0;
+  if(d.pontos !== undefined && d.pontos !== null && d.pontos !== "") return Number(d.pontos) || 0; // gravado na conclusão
+  if(d.rotina === AVULSA) return 0;                                    // avulsa aguardando peso
+  const r = rotinaDe(d);                                               // demandas antigas
+  return r && r.peso ? Number(r.peso) : 0;
+}
+function aguardandoPeso(d){
+  return d.status === "Concluído" && d.rotina === AVULSA && (d.pontos === undefined || d.pontos === null || d.pontos === "");
 }
 // Mês de referência: data de conclusão (novas) ou data de início (antigas)
 function mesDe(d){ return (d.concluidoEm || d.inicio || "").slice(0,7); }
@@ -1245,7 +1326,7 @@ function renderizarColab(){
   }
   const uteis = Math.max(diasUteis(de, ate), 1);
   const linhas = EQUIPE.map(nome => {
-    let resp = 0, apoio = 0, pts = 0; const dias = new Set();
+    let resp = 0, apoio = 0, pts = 0, aguard = 0; const dias = new Set();
     Object.values(demandas).forEach(d => {
       const envolvido = d.quem === nome || d.quem2 === nome;
       if(!envolvido) return;
@@ -1258,9 +1339,10 @@ function renderizarColab(){
       if(mes && mesDe(d) !== mes) return;
       if(d.quem === nome) resp++; else apoio++;
       pts += pontosDe(d);
+      if(aguardandoPeso(d)) aguard++;
     });
-    return { nome, resp, apoio, total: resp+apoio, pts, ader: Math.round(dias.size/uteis*100) };
-  }).sort((a,b) => b.pts - a.pts || b.total - a.total);
+    return { nome, resp, apoio, total: resp+apoio, pts, aguard, ader: Math.round(dias.size/uteis*100) };
+  }).sort((a,b) => (PREMIADOS.includes(b.nome)-PREMIADOS.includes(a.nome)) || b.pts - a.pts || b.total - a.total);
 
   const fmt = n => n.toLocaleString("pt-BR");
   document.getElementById("corpoColab").innerHTML = linhas.map(l => {
@@ -1270,7 +1352,7 @@ function renderizarColab(){
       ? '<span class="barra-meta"><span class="'+(l.pts>=META_PONTOS?"ok":"")+'" style="width:'+pct+'%"></span></span>'+Math.round(l.pts/META_PONTOS*100)+'%'
       : (premiado ? '<span style="color:var(--cz-500)">escolha um mês</span>' : '-');
     const classeAder = l.ader >= 80 ? "ader-boa" : l.ader >= 50 ? "ader-media" : "ader-baixa";
-    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td><strong>'+fmt(l.pts)+'</strong></td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
+    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td>'+(premiado ? '<strong>'+fmt(l.pts)+'</strong>'+(l.aguard ? '<span class="aguardando">'+l.aguard+' avulsa(s) aguardando peso</span>' : '') : '-')+'</td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
   }).join("");
 }
 document.getElementById("fMesColab").addEventListener("change", renderizarColab);
@@ -1281,6 +1363,7 @@ document.getElementById("fMesColab").addEventListener("change", renderizarColab)
 function aplicarRotina(){
   const v = document.getElementById("mRotina").value;
   const obj = document.getElementById("mObjetivo");
+  document.getElementById("caixaAvulsa").classList.toggle("ativa", v === AVULSA && ehAdmin());
   if(!v){ obj.readOnly = false; return; }
   if(v === AVULSA){ obj.readOnly = false; if(ROTINAS.some(r=>r.titulo===obj.value)) obj.value=""; obj.focus(); return; }
   const r = ROTINAS.find(x => x.titulo === v); if(!r) return;
@@ -1491,7 +1574,13 @@ function abrirModal(id){
 
   document.getElementById("mObjetivo").value = d?.objetivo || "";
   const rot = d ? (d.rotina || (rotinaDe(d) ? rotinaDe(d).titulo : AVULSA)) : "";
-  document.getElementById("mRotina").value = rot;
+  const selR = document.getElementById("mRotina");
+  if(rot && rot !== AVULSA && ![...selR.options].some(o => o.value === rot)){
+    selR.insertAdjacentHTML("beforeend", '<option value="'+esc(rot)+'">'+esc(rot)+' (desativada)</option>');
+  }
+  selR.value = rot;
+  document.getElementById("mPesoAvulsa").value = d && d.rotina === AVULSA && d.pontos !== undefined && d.pontos !== null ? String(d.pontos) : "";
+  document.getElementById("caixaAvulsa").classList.toggle("ativa", rot === AVULSA && ehAdmin());
   document.getElementById("mObjetivo").readOnly = !!rot && rot !== AVULSA;
   document.getElementById("mOque").value     = d?.oque || "";
   document.getElementById("mPorque").value   = d?.porque || "";
@@ -1578,6 +1667,20 @@ function salvarDemanda(){
     dados.concluidoEm = anterior.status === "Concluído" ? (anterior.concluidoEm || "") : hojeISO();
     if(!dados.concluidoEm) delete dados.concluidoEm; // antigas sem data seguem pelo início
     if(anterior.status !== "Concluído" && !dados.evidencia){ mostrarToast("Informe a evidência para concluir"); document.getElementById("mEvidencia").focus(); return; }
+  }
+  // Pontos gravados na conclusão: mudança de peso depois não altera o passado
+  if(dados.status === "Concluído"){
+    if(dados.rotina === AVULSA){
+      const pa = document.getElementById("mPesoAvulsa").value;
+      if(ehAdmin() && pa !== "") dados.pontos = Number(pa);
+      else if(anterior.pontos !== undefined && anterior.rotina === AVULSA) dados.pontos = anterior.pontos;
+    } else {
+      const mudouRotina = (anterior.rotina || "") !== dados.rotina;
+      if(anterior.status !== "Concluído" || mudouRotina || anterior.pontos === undefined){
+        const r = ROTINAS.find(x => x.titulo === dados.rotina);
+        if(anterior.status !== "Concluído" || mudouRotina) dados.pontos = r ? Number(r.peso)||0 : 0;
+      } else dados.pontos = anterior.pontos;
+    }
   }
   if(anterior.audit) dados.audit = anterior.audit; // set() não pode apagar o histórico
 
@@ -1722,7 +1825,8 @@ function auditarEdicao(idDemanda, antes, depois, quem){
     ["quem","Responsável"], ["quem2","Apoio"], ["onde","Onde"],
     ["inicio","Início"], ["fim","Fim"],
     ["como","Como"], ["quanto","Quanto"],
-    ["projeto","Projeto"], ["evidencia","Evidência"]
+    ["projeto","Projeto"], ["evidencia","Evidência"],
+    ["rotina","Rotina"], ["pontos","Pontos"]
   ];
   campos.forEach(([key, label]) => {
     const vAntes = String(antes[key]||"").trim();
@@ -1786,6 +1890,95 @@ function trocarAbaModal(aba){
    BOOT
    ===================================================================== */
 /* =====================================================================
+   CATÁLOGO DE ROTINAS (ADMIN: Marcelo, Cinthia, Yasser)
+   Gravado em demandas5w2h_app/rotinas/{id}
+   ===================================================================== */
+function semearRotinas(){
+  if(!db) return;
+  const pacote = {};
+  ROTINAS.forEach(r => { const c = Object.assign({}, r); delete c.id; pacote[r.id] = c; });
+  db.ref(NO_RAIZ + "/rotinas").set(pacote)
+    .then(() => mostrarToast("Catálogo de rotinas gravado no banco"))
+    .catch(err => console.error(err));
+}
+function renderizarRotinas(){
+  const el = document.getElementById("corpoRotinas"); if(!el) return;
+  const lista = ROTINAS.slice().sort((a,b) => (b.ativa!==false) - (a.ativa!==false) || (b.peso||0)-(a.peso||0) || a.titulo.localeCompare(b.titulo,"pt-BR"));
+  el.innerHTML = lista.map(r => '<tr class="'+(r.ativa===false?"inativa":"")+'"><td class="nome">'+esc(r.titulo)+'</td><td class="num">'+(r.peso||0)+'</td><td>'+esc(r.freq||"-")+'</td><td>'+esc(r.quem||"-")+'</td><td>'+esc(r.projeto||"-")+'</td><td>'+(r.ativa===false?"Desativada":"Ativa")+'</td><td><button class="btn btn-fant btn-mini" onclick="abrirRotina(\''+r.id+'\')">✎ Editar</button></td></tr>').join("");
+}
+function abrirRotina(id, base){
+  idRotinaEditando = id || null;
+  const r = id ? ROTINAS.find(x => x.id === id) : (base || {});
+  document.getElementById("tituloRotina").textContent = id ? "Editar rotina" : "Nova rotina";
+  document.getElementById("rQuem").innerHTML = '<option value="">Quem abrir</option>' + EQUIPE.map(n => '<option>'+n+'</option>').join('');
+  document.getElementById("rProjeto").innerHTML = PROJETOS.map(p => '<option>'+p+'</option>').join('');
+  document.getElementById("rTitulo").value  = r.titulo || "";
+  document.getElementById("rPeso").value    = String(r.peso || 0);
+  document.getElementById("rFreq").value    = r.freq || "Diária";
+  document.getElementById("rQuem").value    = r.quem || "";
+  document.getElementById("rProjeto").value = r.projeto || PROJETOS[0];
+  document.getElementById("rOque").value    = r.oque || "";
+  document.getElementById("rPorque").value  = r.porque || "";
+  document.getElementById("rOnde").value    = r.onde || "";
+  document.getElementById("rComo").value    = r.como || "";
+  document.getElementById("rAtiva").value   = r.ativa === false ? "0" : "1";
+  document.getElementById("fundoRotina").classList.add("aberto");
+}
+function fecharRotina(){ document.getElementById("fundoRotina").classList.remove("aberto"); idRotinaEditando = null; }
+function salvarRotina(){
+  if(!ehAdmin()){ mostrarToast("Só administradores editam rotinas"); return; }
+  const titulo = document.getElementById("rTitulo").value.trim();
+  if(!titulo){ mostrarToast("Informe o título da rotina"); return; }
+  if(ROTINAS.some(r => r.id !== idRotinaEditando && normalizar(r.titulo) === normalizar(titulo))){
+    mostrarToast("Já existe uma rotina com esse título"); return;
+  }
+  const anterior = idRotinaEditando ? ROTINAS.find(x => x.id === idRotinaEditando) : null;
+  if(anterior && anterior.titulo !== titulo){ mostrarToast("O título não pode mudar: crie outra rotina e desative esta"); return; }
+  const id = idRotinaEditando || (slugRotina(titulo) + "_" + Date.now().toString(36));
+  const r = {
+    titulo, peso: Number(document.getElementById("rPeso").value) || 0,
+    freq: document.getElementById("rFreq").value,
+    quem: document.getElementById("rQuem").value,
+    projeto: document.getElementById("rProjeto").value,
+    oque: document.getElementById("rOque").value.trim(),
+    porque: document.getElementById("rPorque").value.trim(),
+    onde: document.getElementById("rOnde").value.trim(),
+    como: document.getElementById("rComo").value.trim(),
+    ativa: document.getElementById("rAtiva").value === "1",
+    atualizadoPor: USUARIO, atualizadoEm: new Date().toISOString()
+  };
+  const concluir = () => {
+    const i = ROTINAS.findIndex(x => x.id === id);
+    if(i >= 0) ROTINAS[i] = Object.assign({ id }, r); else ROTINAS.push(Object.assign({ id }, r));
+    fecharRotina(); renderizarTudo();
+    // Se veio de uma demanda aberta, já troca a rotina dela para a nova
+    if(document.getElementById("fundoModal").classList.contains("aberto") && !anterior){
+      const sel = document.getElementById("mRotina"); sel.value = titulo; aplicarRotina();
+    }
+    mostrarToast(anterior ? "Rotina atualizada" : "Rotina criada: já aparece na lista");
+  };
+  if(!db){ concluir(); return; }
+  db.ref(NO_RAIZ + "/rotinas/" + id).set(r).then(concluir)
+    .catch(err => { console.error(err); mostrarToast("Erro ao salvar rotina"); });
+}
+// A partir de uma demanda avulsa aberta: leva os campos para uma nova rotina
+function transformarEmRotina(){
+  const base = {
+    titulo:  document.getElementById("mObjetivo").value.trim(),
+    quem:    document.getElementById("mQuem").value,
+    projeto: document.getElementById("mProjeto").value,
+    oque:    document.getElementById("mOque").value.trim(),
+    porque:  document.getElementById("mPorque").value.trim(),
+    onde:    document.getElementById("mOnde").value.trim(),
+    como:    document.getElementById("mComo").value.trim(),
+    peso:    Number(document.getElementById("mPesoAvulsa").value) || 0
+  };
+  if(!base.titulo){ mostrarToast("Preencha o objetivo antes"); return; }
+  abrirRotina(null, base);
+  mostrarToast("Defina peso e frequência e salve. Depois troque a rotina desta demanda.");
+}
+
+/* =====================================================================
    LOGIN POR MATRÍCULA (hash SHA-256, sessão até fechar o navegador)
    ===================================================================== */
 async function sha256(t){
@@ -1800,9 +1993,11 @@ async function entrar(){
   if(await sha256(mat) !== SENHAS[nome]){ erro.textContent = "Matrícula não confere."; return; }
   try{ sessionStorage.setItem("usuario5w2h", nome); }catch(e){}
   logar(nome);
+  if(db) carregarDados(); // recarrega já com as permissões do usuário
 }
 function logar(nome){
   USUARIO = nome;
+  document.body.classList.toggle("admin", ADMINS.includes(nome));
   document.getElementById("telaLogin").classList.add("oculta");
   const u = document.getElementById("usuarioLogado");
   u.textContent = "👤 " + nome; u.style.display = "inline-block";
