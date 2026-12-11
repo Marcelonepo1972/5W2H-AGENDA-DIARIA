@@ -354,7 +354,7 @@ body.admin .aba.so-admin{display:inline-block}
 <nav>
   <button class="aba ativa" data-tela="dashboard" onclick="trocarTela('dashboard')">Dashboard</button>
   <button class="aba" data-tela="lista" onclick="trocarTela('lista')">Demandas</button>
-  <button class="aba so-admin" data-tela="rotinas" onclick="trocarTela('rotinas')">Rotinas</button>
+  <button class="aba so-admin" data-tela="rotinas" onclick="trocarTela('rotinas')">Rotinas <span id="qtdPendentes"></span></button>
 </nav>
 
 <main>
@@ -362,6 +362,9 @@ body.admin .aba.so-admin{display:inline-block}
   <div id="avisoConfig" class="aviso-config">
     ⚠ Configuração pendente: cole seu <code>firebaseConfig</code> no bloco CONFIG no início do &lt;script&gt; deste arquivo. Enquanto isso, nada será salvo.
   </div>
+
+  <!-- Alerta de acompanhamento (rotinas que dependem de terceiro, ex.: Prensas) -->
+  <div id="alertaAcomp" class="painel" style="display:none;margin-bottom:14px;border-left:5px solid #E8A317"></div>
 
   <!-- ================= TELA DASHBOARD ================= -->
   <section id="tela-dashboard" class="tela ativa">
@@ -408,6 +411,7 @@ body.admin .aba.so-admin{display:inline-block}
     <div class="painel">
       <div class="cab-painel" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <h3 style="margin:0">Catálogo de rotinas</h3>
+        <span id="avisoPendentes" style="font-size:.8rem;font-weight:700;color:#B7791F"></span>
         <button class="btn btn-lar" onclick="abrirRotina()">+ Nova rotina</button>
       </div>
       <div style="overflow:auto">
@@ -492,7 +496,9 @@ body.admin .aba.so-admin{display:inline-block}
     <div class="modal-corpo">
       <div class="grade-form">
         <div class="campo larga"><label>Título da rotina *</label><input type="text" id="rTitulo" placeholder="Ex.: Tratativa de Fluigs"></div>
-        <div class="campo"><label>Peso (pontos) *</label>
+        <div class="campo" id="campoPesoInfo" style="display:none"><label>Peso (pontos)</label>
+          <div style="font-size:.8rem;color:var(--cz-700);padding:9px 0">Definido depois pela coordenação (Marcelo, Cinthia ou Yasser).</div></div>
+        <div class="campo" id="campoPeso"><label>Peso (pontos) *</label>
           <select id="rPeso"><option value="0">0 (não pontua)</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
         <div class="campo"><label>Frequência *</label>
           <select id="rFreq"><option>Diária</option><option>Semanal</option><option>Mensal</option><option>Quando ocorrer</option></select></div>
@@ -502,7 +508,11 @@ body.admin .aba.so-admin{display:inline-block}
         <div class="campo larga"><label>Por quê?</label><textarea id="rPorque"></textarea></div>
         <div class="campo"><label>Onde?</label><input type="text" id="rOnde"></div>
         <div class="campo"><label>Como?</label><input type="text" id="rComo"></div>
-        <div class="campo"><label>Situação</label><select id="rAtiva"><option value="1">Ativa (aparece na lista)</option><option value="0">Desativada</option></select></div>
+        <div class="campo" id="campoPrazo"><label>Prazo para concluir (dias úteis)</label>
+          <input type="number" id="rPrazo" min="0" max="60" step="1" placeholder="0 = sem prazo fixo"></div>
+        <div class="campo" id="campoAcomp"><label>Exige acompanhamento?</label>
+          <select id="rAcomp"><option value="0">Não</option><option value="1">Sim (depende de terceiro: alerta até concluir)</option></select></div>
+        <div class="campo" id="campoAtiva"><label>Situação</label><select id="rAtiva"><option value="1">Ativa (aparece na lista)</option><option value="0">Desativada</option></select></div>
       </div>
       <div class="nota-painel">Mudar o peso vale para as próximas conclusões. O que já foi concluído mantém os pontos da época.</div>
     </div>
@@ -530,7 +540,10 @@ body.admin .aba.so-admin{display:inline-block}
         <div class="divisor-secao">Identificação</div>
         <div class="campo larga">
           <label>Rotina *</label>
-          <select id="mRotina" onchange="aplicarRotina()"></select>
+          <div style="display:flex;gap:8px">
+            <select id="mRotina" onchange="aplicarRotina()" style="flex:1"></select>
+            <button type="button" class="btn btn-fant" onclick="novaAtividade()" title="Cadastrar uma atividade que não está na lista">+ Nova atividade</button>
+          </div>
         </div>
         <div class="campo larga">
           <label>Objetivo final *</label>
@@ -1118,6 +1131,13 @@ const INICIO_AGENDA = "2026-07-02";
 const ATRASO_MAX = 1;
 const REGRA_ATRASO_DESDE = "2026-12-11";
 
+/* Prazo para concluir (dias úteis a partir do Início). Concluiu depois do prazo = 0 ponto.
+   Valores padrão; a coordenação altera na aba Rotinas (campo "Prazo"). */
+const PRAZO_PADRAO = { "Atualização / Renovação PGRS": 7, "Fechamento de Prestador de Resíduos": 3 };
+/* Rotinas que dependem de terceiro: sem prazo fixo, pontua ao concluir e gera alerta de acompanhamento */
+const ACOMP_PADRAO = { "Prensas (retirada, manutenção, instalação)": true };
+const ACOMP_DIAS = 2; // dias úteis sem comentário de acompanhamento -> alerta vermelho
+
 /* Login: hash SHA-256 da matrícula de cada colaborador (a matrícula em si não fica no código) */
 const SENHAS = {
  "Atina": "4f40bfd4fbe54b5ec254761c3ea3a58a8040615867479b13232e94074c5e9451",
@@ -1256,6 +1276,7 @@ function renderizarTudo(){
   renderizarTabela();
   renderizarColab();
   renderizarRotinas();
+  renderizarAlertaAcomp();
 }
 
 // Preenche os selects de responsável e projeto (filtros + modal)
@@ -1277,7 +1298,7 @@ function preencherSelects(){
   const r = document.getElementById("mRotina"), vr = r.value;
   r.innerHTML = '<option value="">Selecione a rotina...</option>'
     + ROTINAS.filter(x => x.ativa !== false).sort((a,b)=>a.titulo.localeCompare(b.titulo,"pt-BR"))
-        .map(x => '<option value="'+esc(x.titulo)+'">'+esc(x.titulo)+(x.peso ? ' · '+x.peso+' pts' : '')+'</option>').join('')
+        .map(x => '<option value="'+esc(x.titulo)+'">'+esc(x.titulo)+(x.pendente ? ' · aguardando peso' : (x.peso ? ' · '+x.peso+' pts' : ''))+'</option>').join('')
     + '<option value="'+AVULSA+'">Outra (avulsa: o peso é definido pelo administrador)</option>';
   r.value = vr;
   // Meses do painel por colaborador
@@ -1330,8 +1351,65 @@ function diasAtraso(d){
 function foraDoPrazo(d){
   return dataLocal(d.criadoEm) >= REGRA_ATRASO_DESDE && diasAtraso(d) > ATRASO_MAX;
 }
+function prazoRotina(r){
+  if(!r) return 0;
+  return r.prazoDias !== undefined && r.prazoDias !== null && r.prazoDias !== "" ? (Number(r.prazoDias)||0) : (PRAZO_PADRAO[r.titulo]||0);
+}
+function exigeAcomp(r){
+  if(!r) return false;
+  return r.acompanhamento !== undefined ? !!r.acompanhamento : !!ACOMP_PADRAO[r.titulo];
+}
+function rotinaSel(){ return ROTINAS.find(x => x.titulo === document.getElementById("mRotina").value) || null; }
+function somarDiasUteis(iso, n){
+  const x = new Date(iso+"T12:00:00"); let k = 0;
+  while(k < n){ x.setDate(x.getDate()+1); const w = x.getDay(); if(w && w<6) k++; }
+  return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+}
+function diasUteisDesde(iso){
+  if(!iso) return 0;
+  const hoje = hojeISO(); let n = 0; const x = new Date(iso+"T12:00:00"), f = new Date(hoje+"T12:00:00");
+  while(x < f){ x.setDate(x.getDate()+1); const w = x.getDay(); if(w && w<6) n++; }
+  return n;
+}
+// Último acompanhamento = último comentário (ou o Início, se não houver)
+function ultimoAcomp(d){
+  const datas = (d.comentarios||[]).map(c => c.data).filter(Boolean).sort();
+  return datas.length ? datas[datas.length-1] : d.inicio;
+}
+function precisaAcomp(d){
+  return d.status !== "Concluído" && exigeAcomp(rotinaDe(d));
+}
+// Fim: calculado e travado quando a rotina tem prazo; em branco quando depende de terceiro
+function ajustarFimPorRotina(recalcular){
+  const r = rotinaSel(), fim = document.getElementById("mFim");
+  const pz = prazoRotina(r), terc = exigeAcomp(r) && !pz;
+  if(recalcular){
+    const ini = document.getElementById("mInicio").value || hojeISO();
+    if(pz) fim.value = somarDiasUteis(ini, pz);
+    else if(terc) fim.value = "";
+  }
+  fim.disabled = (pz > 0 || terc) && !ehAdmin();
+  fim.title = pz ? ("Prazo da rotina: " + pz + " dia(s) útil(eis)") : (terc ? "Sem prazo fixo: depende de terceiro" : "");
+}
+function renderizarAlertaAcomp(){
+  const el = document.getElementById("alertaAcomp"); if(!el) return;
+  if(!USUARIO){ el.style.display = "none"; return; }
+  const lista = Object.entries(demandas).filter(([id,d]) => precisaAcomp(d) && (ehAdmin() || d.quem === USUARIO || d.quem2 === USUARIO))
+    .map(([id,d]) => ({ id, d, sem: diasUteisDesde(ultimoAcomp(d)), aberta: diasUteisDesde(d.inicio) }))
+    .sort((a,b) => b.sem - a.sem);
+  if(!lista.length){ el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.innerHTML = '<h3>Acompanhamento pendente ('+lista.length+')</h3>' + lista.map(x =>
+    '<div onclick="abrirModal(\''+x.id+'\')" style="cursor:pointer;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--cz-100);font-size:.84rem">'
+    + '<span><strong>#'+(x.d.item||"")+' '+esc(x.d.objetivo)+'</strong>'+(x.d.onde?' · '+esc(x.d.onde):'')+' · '+esc(x.d.quem)+'</span>'
+    + '<span style="font-weight:700;color:'+(x.sem>=ACOMP_DIAS?'var(--vrm)':'#B7791F')+'">aberta há '+x.aberta+' dia(s) útil(eis) · último acompanhamento: '+formatarData(ultimoAcomp(x.d))+(x.sem>=ACOMP_DIAS?' · COBRAR PRESTADOR':'')+'</span></div>'
+  ).join("") + '<div class="nota-painel">Registre cada cobrança ao prestador como comentário na demanda. Sem comentário há '+ACOMP_DIAS+' dias úteis ou mais, o alerta fica vermelho.</div>';
+}
 function aguardandoPeso(d){
-  return d.status === "Concluído" && d.rotina === AVULSA && (d.pontos === undefined || d.pontos === null || d.pontos === "");
+  if(d.status !== "Concluído" || !(d.pontos === undefined || d.pontos === null || d.pontos === "")) return false;
+  if(d.rotina === AVULSA) return true;
+  const r = d.rotina ? ROTINAS.find(x => x.titulo === d.rotina) : null;
+  return !!(r && r.pendente); // atividade nova ainda sem peso definido
 }
 // Mês de referência: data de conclusão (novas) ou data de início (antigas)
 function mesDe(d){ return (d.concluidoEm || d.inicio || "").slice(0,7); }
@@ -1354,7 +1432,7 @@ function renderizarColab(){
   }
   const uteis = Math.max(diasUteis(de, ate), 1);
   const linhas = EQUIPE.map(nome => {
-    let resp = 0, apoio = 0, pts = 0, aguard = 0, atrasadas = 0; const dias = new Set();
+    let resp = 0, apoio = 0, pts = 0, aguard = 0, atrasadas = 0, forapz = 0; const dias = new Set();
     Object.values(demandas).forEach(d => {
       const envolvido = d.quem === nome || d.quem2 === nome;
       if(!envolvido) return;
@@ -1369,8 +1447,9 @@ function renderizarColab(){
       pts += pontosDe(d);
       if(aguardandoPeso(d)) aguard++;
       if(foraDoPrazo(d)) atrasadas++;
+      if(d.concluidoForaPrazo) forapz++;
     });
-    return { nome, resp, apoio, total: resp+apoio, pts, aguard, atrasadas, ader: Math.round(dias.size/uteis*100) };
+    return { nome, resp, apoio, total: resp+apoio, pts, aguard, atrasadas, forapz, ader: Math.round(dias.size/uteis*100) };
   }).sort((a,b) => (PREMIADOS.includes(b.nome)-PREMIADOS.includes(a.nome)) || b.pts - a.pts || b.total - a.total);
 
   const fmt = n => n.toLocaleString("pt-BR");
@@ -1381,7 +1460,7 @@ function renderizarColab(){
       ? '<span class="barra-meta"><span class="'+(l.pts>=META_PONTOS?"ok":"")+'" style="width:'+pct+'%"></span></span>'+Math.round(l.pts/META_PONTOS*100)+'%'
       : (premiado ? '<span style="color:var(--cz-500)">escolha um mês</span>' : '-');
     const classeAder = l.ader >= 80 ? "ader-boa" : l.ader >= 50 ? "ader-media" : "ader-baixa";
-    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td>'+(premiado ? '<strong>'+fmt(l.pts)+'</strong>'+(l.aguard ? '<span class="aguardando">'+l.aguard+' avulsa(s) aguardando peso</span>' : '')+(l.atrasadas ? '<span class="aguardando" style="color:var(--vrm)">'+l.atrasadas+' lançada(s) com atraso, sem ponto</span>' : '') : '-')+'</td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
+    return '<tr class="'+(premiado?"premiado":"")+'"><td class="nome">'+esc(l.nome)+'</td><td>'+fmt(l.resp)+'</td><td>'+fmt(l.apoio)+'</td><td><strong>'+fmt(l.total)+'</strong></td><td>'+(premiado ? '<strong>'+fmt(l.pts)+'</strong>'+(l.aguard ? '<span class="aguardando">'+l.aguard+' demanda(s) aguardando peso</span>' : '')+(l.atrasadas ? '<span class="aguardando" style="color:var(--vrm)">'+l.atrasadas+' lançada(s) com atraso, sem ponto</span>' : '')+(l.forapz ? '<span class="aguardando" style="color:var(--vrm)">'+l.forapz+' concluída(s) fora do prazo, sem ponto</span>' : '') : '-')+'</td><td>'+meta+'</td><td class="'+classeAder+'">'+l.ader+'%</td></tr>';
   }).join("");
 }
 document.getElementById("fMesColab").addEventListener("change", renderizarColab);
@@ -1393,6 +1472,7 @@ function aplicarRotina(){
   const v = document.getElementById("mRotina").value;
   const obj = document.getElementById("mObjetivo");
   document.getElementById("caixaAvulsa").classList.toggle("ativa", v === AVULSA && ehAdmin());
+  if(!v || v === AVULSA) ajustarFimPorRotina(false);
   if(!v){ obj.readOnly = false; return; }
   if(v === AVULSA){ obj.readOnly = false; if(ROTINAS.some(r=>r.titulo===obj.value)) obj.value=""; obj.focus(); return; }
   const r = ROTINAS.find(x => x.titulo === v); if(!r) return;
@@ -1402,7 +1482,10 @@ function aplicarRotina(){
   document.getElementById("mOnde").value   = r.onde || "";
   document.getElementById("mComo").value   = r.como || "";
   document.getElementById("mProjeto").value= r.projeto || "";
-  mostrarToast("Rotina carregada: revise e salve");
+  ajustarFimPorRotina(true);
+  const pz = prazoRotina(r);
+  mostrarToast(pz ? "Rotina carregada: prazo de " + pz + " dia(s) útil(eis) para concluir e pontuar"
+    : (exigeAcomp(r) ? "Rotina carregada: sem prazo fixo, registre o acompanhamento nos comentários" : "Rotina carregada: revise e salve"));
 }
 
 /* ---------- KPIs ---------- */
@@ -1514,7 +1597,7 @@ function renderizarTabela(){
     const classeProj = d.projeto==="Sustentabilidade" ? "p-sus" : d.projeto==="Log. Reversa" ? "p-rev" : "";
     return `<tr onclick="abrirModal('${id}')">
       <td class="num-item">${d.item||"-"}</td>
-      <td class="td-oque"><div class="obj">${esc(d.objetivo)}${foraDoPrazo(d) ? '<span class="tag-peso" style="color:var(--vrm);background:var(--vrm-suave)">atraso: só registro</span>' : (rotinaDe(d)&&rotinaDe(d).peso ? '<span class="tag-peso">'+rotinaDe(d).peso+' pts</span>' : '')}</div><div class="det">${esc(d.oque)}</div></td>
+      <td class="td-oque"><div class="obj">${esc(d.objetivo)}${precisaAcomp(d) && diasUteisDesde(ultimoAcomp(d)) >= ACOMP_DIAS ? '<span class="tag-peso" style="color:#fff;background:#E8A317">⚠ acompanhar</span>' : ''}${d.concluidoForaPrazo ? '<span class="tag-peso" style="color:var(--vrm);background:var(--vrm-suave)">fora do prazo: sem ponto</span>' : ''}${foraDoPrazo(d) ? '<span class="tag-peso" style="color:var(--vrm);background:var(--vrm-suave)">atraso: só registro</span>' : (rotinaDe(d)&&rotinaDe(d).peso ? '<span class="tag-peso">'+rotinaDe(d).peso+' pts</span>' : '')}</div><div class="det">${esc(d.oque)}</div></td>
       <td>${esc(d.quem)}${d.quem2 ? '<div style="font-size:.72rem;color:var(--cz-500)">+ '+esc(d.quem2)+'</div>':''}</td>
       <td>${formatarData(d.inicio)}</td>
       <td>${formatarData(d.fim)}</td>
@@ -1610,6 +1693,7 @@ function abrirModal(id){
   selR.value = rot;
   document.getElementById("mPesoAvulsa").value = d && d.rotina === AVULSA && d.pontos !== undefined && d.pontos !== null ? String(d.pontos) : "";
   document.getElementById("caixaAvulsa").classList.toggle("ativa", rot === AVULSA && ehAdmin());
+  setTimeout(() => ajustarFimPorRotina(false), 0);
   document.getElementById("mObjetivo").readOnly = !!rot && rot !== AVULSA;
   document.getElementById("mOque").value     = d?.oque || "";
   document.getElementById("mPorque").value   = d?.porque || "";
@@ -1619,7 +1703,7 @@ function abrirModal(id){
   document.getElementById("mInicio").value   = d?.inicio || hojeISO();
   // Depois de lançada, só administrador muda o Início (evita "ajustar" a data para fugir do atraso)
   document.getElementById("mInicio").disabled = !!d && !ehAdmin();
-  document.getElementById("mFim").value      = d?.fim || hojeISO();
+  document.getElementById("mFim").value      = d ? (d.fim || "") : hojeISO();
   document.getElementById("mComo").value     = d?.como || "";
   document.getElementById("mQuanto").value   = d?.quanto || "";
   document.getElementById("mProjeto").value  = d?.projeto || "";
@@ -1662,6 +1746,9 @@ function salvarDemanda(){
     ["mRotina","Rotina"], ["mObjetivo","Objetivo final"], ["mOque","O quê"], ["mInicio","Início"],
     ["mFim","Fim"], ["mProjeto","Projeto"]
   ];
+  const rSel = rotinaSel();
+  const dependeTerceiro = exigeAcomp(rSel) && !prazoRotina(rSel);
+  if(dependeTerceiro) obrigatorios.splice(obrigatorios.findIndex(o => o[0]==="mFim"), 1); // sem prazo fixo
   for(const [id,nome] of obrigatorios){
     if(!document.getElementById(id).value.trim()){
       mostrarToast("Preencha o campo: " + nome);
@@ -1671,7 +1758,7 @@ function salvarDemanda(){
   }
   const inicio = document.getElementById("mInicio").value,
         fim = document.getElementById("mFim").value;
-  if(fim < inicio){ mostrarToast("Fim não pode ser antes do Início"); return; }
+  if(fim && fim < inicio){ mostrarToast("Fim não pode ser antes do Início"); return; }
 
   const dados = {
     item:       idEditando ? (demandas[idEditando].item || proximoItem()) : proximoItem(),
@@ -1709,8 +1796,14 @@ function salvarDemanda(){
       const mudouRotina = (anterior.rotina || "") !== dados.rotina;
       if(anterior.status !== "Concluído" || mudouRotina || anterior.pontos === undefined){
         const r = ROTINAS.find(x => x.titulo === dados.rotina);
-        if(anterior.status !== "Concluído" || mudouRotina) dados.pontos = r ? Number(r.peso)||0 : 0;
-      } else dados.pontos = anterior.pontos;
+        // Atividade nova aguardando peso: não grava pontos agora; entram quando a coordenação definir o peso
+        if((anterior.status !== "Concluído" || mudouRotina) && !(r && r.pendente)) dados.pontos = r ? Number(r.peso)||0 : 0;
+        // Rotina com prazo: concluiu depois do Fim = sem ponto
+        if((anterior.status !== "Concluído" || mudouRotina) && prazoRotina(r) && dados.fim && dados.concluidoEm && dados.concluidoEm > dados.fim){
+          dados.pontos = 0; dados.concluidoForaPrazo = true;
+          mostrarToast("Concluída fora do prazo de " + prazoRotina(r) + " dia(s) útil(eis): fica sem ponto");
+        }
+      } else { dados.pontos = anterior.pontos; if(anterior.concluidoForaPrazo) dados.concluidoForaPrazo = true; }
     }
   }
   if(anterior.audit) dados.audit = anterior.audit; // set() não pode apagar o histórico
@@ -1941,8 +2034,11 @@ function semearRotinas(){
 }
 function renderizarRotinas(){
   const el = document.getElementById("corpoRotinas"); if(!el) return;
-  const lista = ROTINAS.slice().sort((a,b) => (b.ativa!==false) - (a.ativa!==false) || (b.peso||0)-(a.peso||0) || a.titulo.localeCompare(b.titulo,"pt-BR"));
-  el.innerHTML = lista.map(r => '<tr class="'+(r.ativa===false?"inativa":"")+'"><td class="nome">'+esc(r.titulo)+'</td><td class="num">'+(r.peso||0)+'</td><td>'+esc(r.freq||"-")+'</td><td>'+esc(r.quem||"-")+'</td><td>'+esc(r.projeto||"-")+'</td><td>'+(r.ativa===false?"Desativada":"Ativa")+'</td><td><button class="btn btn-fant btn-mini" onclick="abrirRotina(\''+r.id+'\')">✎ Editar</button></td></tr>').join("");
+  const lista = ROTINAS.slice().sort((a,b) => (!!b.pendente - !!a.pendente) || (b.ativa!==false) - (a.ativa!==false) || (b.peso||0)-(a.peso||0) || a.titulo.localeCompare(b.titulo,"pt-BR"));
+  const pend = ROTINAS.filter(r => r.pendente && r.ativa !== false).length;
+  document.getElementById("qtdPendentes").textContent = pend ? "("+pend+")" : "";
+  document.getElementById("avisoPendentes").textContent = pend ? pend+" atividade(s) nova(s) aguardando peso" : "";
+  el.innerHTML = lista.map(r => '<tr class="'+(r.ativa===false?"inativa":"")+'"'+(r.pendente?' style="background:#FFF8E6"':'')+'><td class="nome">'+esc(r.titulo)+(r.pendente ? '<span class="aguardando">Nova, cadastrada por '+esc(r.criadoPor||"?")+': definir peso</span>' : '')+'</td><td class="num">'+(r.pendente ? '?' : (r.peso||0))+'</td><td>'+esc(r.freq||"-")+'</td><td>'+esc(r.quem||"-")+'</td><td>'+esc(r.projeto||"-")+'</td><td>'+(r.ativa===false?"Desativada":"Ativa")+'</td><td><button class="btn btn-fant btn-mini" onclick="abrirRotina(\''+r.id+'\')">✎ Editar</button></td></tr>').join("");
 }
 function abrirRotina(id, base){
   idRotinaEditando = id || null;
@@ -1959,12 +2055,27 @@ function abrirRotina(id, base){
   document.getElementById("rPorque").value  = r.porque || "";
   document.getElementById("rOnde").value    = r.onde || "";
   document.getElementById("rComo").value    = r.como || "";
+  document.getElementById("rPrazo").value   = r.titulo ? (prazoRotina(r) || "") : "";
+  document.getElementById("rAcomp").value   = r.titulo && exigeAcomp(r) ? "1" : "0";
   document.getElementById("rAtiva").value   = r.ativa === false ? "0" : "1";
+  // Colaborador cadastra a atividade; peso e situação só a coordenação define
+  const adm = ehAdmin();
+  document.getElementById("campoPeso").style.display     = adm ? "" : "none";
+  document.getElementById("campoAtiva").style.display    = adm ? "" : "none";
+  document.getElementById("campoPrazo").style.display    = adm ? "" : "none";
+  document.getElementById("campoAcomp").style.display    = adm ? "" : "none";
+  document.getElementById("campoPesoInfo").style.display = adm ? "none" : "";
+  document.getElementById("tituloRotina").textContent = id ? "Editar rotina" + (r.pendente ? " (definir peso)" : "") : (adm ? "Nova rotina" : "Nova atividade");
   document.getElementById("fundoRotina").classList.add("aberto");
 }
 function fecharRotina(){ document.getElementById("fundoRotina").classList.remove("aberto"); idRotinaEditando = null; }
+// Botão "+ Nova atividade" dentro da demanda: liberado para todos
+function novaAtividade(){
+  abrirRotina(null, { quem: USUARIO || "", projeto: document.getElementById("mProjeto").value || PROJETOS[0] });
+  setTimeout(() => document.getElementById("rTitulo").focus(), 100);
+}
 function salvarRotina(){
-  if(!ehAdmin()){ mostrarToast("Só administradores editam rotinas"); return; }
+  if(!ehAdmin() && idRotinaEditando){ mostrarToast("Só a coordenação edita rotinas existentes"); return; }
   const titulo = document.getElementById("rTitulo").value.trim();
   if(!titulo){ mostrarToast("Informe o título da rotina"); return; }
   if(ROTINAS.some(r => r.id !== idRotinaEditando && normalizar(r.titulo) === normalizar(titulo))){
@@ -1982,9 +2093,19 @@ function salvarRotina(){
     porque: document.getElementById("rPorque").value.trim(),
     onde: document.getElementById("rOnde").value.trim(),
     como: document.getElementById("rComo").value.trim(),
+    prazoDias: Math.max(0, Math.round(Number(document.getElementById("rPrazo").value) || 0)),
+    acompanhamento: document.getElementById("rAcomp").value === "1",
     ativa: document.getElementById("rAtiva").value === "1",
     atualizadoPor: USUARIO, atualizadoEm: new Date().toISOString()
   };
+  if(ehAdmin()){
+    r.pendente = false; // administrador salvou: peso definido
+  } else {
+    r.peso = 0; r.ativa = true; r.pendente = true; // colaborador: entra aguardando peso
+    r.prazoDias = 0; r.acompanhamento = false;
+  }
+  r.criadoPor = anterior ? (anterior.criadoPor || "") : USUARIO;
+  const definiuPeso = !!(anterior && anterior.pendente && !r.pendente);
   const concluir = () => {
     const i = ROTINAS.findIndex(x => x.id === id);
     if(i >= 0) ROTINAS[i] = Object.assign({ id }, r); else ROTINAS.push(Object.assign({ id }, r));
@@ -1993,11 +2114,26 @@ function salvarRotina(){
     if(document.getElementById("fundoModal").classList.contains("aberto") && !anterior){
       const sel = document.getElementById("mRotina"); sel.value = titulo; aplicarRotina();
     }
-    mostrarToast(anterior ? "Rotina atualizada" : "Rotina criada: já aparece na lista");
+    if(definiuPeso) aplicarPesoDefinido(titulo, r.peso);
+    mostrarToast(anterior ? "Rotina atualizada" : (ehAdmin() ? "Rotina criada: já aparece na lista" : "Atividade cadastrada: a coordenação vai definir o peso"));
   };
   if(!db){ concluir(); return; }
   db.ref(NO_RAIZ + "/rotinas/" + id).set(r).then(concluir)
     .catch(err => { console.error(err); mostrarToast("Erro ao salvar rotina"); });
+}
+// Quando a coordenação define o peso de uma atividade nova, as demandas já concluídas dela recebem os pontos
+function aplicarPesoDefinido(titulo, peso){
+  const alvo = Object.entries(demandas).filter(([id,d]) => d.rotina === titulo && d.status === "Concluído" &&
+    (d.pontos === undefined || d.pontos === null || d.pontos === ""));
+  alvo.forEach(([id,d]) => {
+    d.pontos = Number(peso) || 0;
+    if(db){
+      db.ref(NO_RAIZ + "/demandas/" + id).update({ pontos: d.pontos })
+        .then(() => registrarAuditoria(id, "edicao", "Pontos", "", String(d.pontos), USUARIO))
+        .catch(err => console.error(err));
+    }
+  });
+  if(alvo.length){ renderizarTudo(); mostrarToast(alvo.length + " demanda(s) já concluída(s) receberam " + peso + " ponto(s)"); }
 }
 // A partir de uma demanda avulsa aberta: leva os campos para uma nova rotina
 function transformarEmRotina(){
@@ -2040,6 +2176,7 @@ function logar(nome){
   const u = document.getElementById("usuarioLogado");
   u.textContent = "👤 " + nome; u.style.display = "inline-block";
   document.getElementById("btnSair").style.display = "inline-flex";
+  renderizarAlertaAcomp();
 }
 function sair(){
   try{ sessionStorage.removeItem("usuario5w2h"); }catch(e){}
@@ -2052,6 +2189,8 @@ document.getElementById("lMatricula").addEventListener("keydown", e => { if(e.ke
   try{ salvo = sessionStorage.getItem("usuario5w2h"); }catch(e){}
   if(salvo && SENHAS[salvo]) logar(salvo);
 })();
+
+document.getElementById("mInicio").addEventListener("change", () => { if(prazoRotina(rotinaSel())) ajustarFimPorRotina(true); });
 
 iniciarFirebase();
 </script>
