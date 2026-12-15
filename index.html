@@ -1388,8 +1388,10 @@ function ajustarFimPorRotina(recalcular){
     if(pz) fim.value = somarDiasUteis(ini, pz);
     else if(terc) fim.value = "";
   }
-  fim.disabled = (pz > 0 || terc) && !ehAdmin();
-  fim.title = pz ? ("Prazo da rotina: " + pz + " dia(s) útil(eis)") : (terc ? "Sem prazo fixo: depende de terceiro" : "");
+  // Travado para o colaborador: rotinas com prazo/terceiro sempre; qualquer demanda depois de salva
+  fim.disabled = (pz > 0 || terc || !!idEditando) && !ehAdmin();
+  fim.title = pz ? ("Prazo da rotina: " + pz + " dia(s) útil(eis)") : (terc ? "Sem prazo fixo: depende de terceiro"
+    : (idEditando && !ehAdmin() ? "Para mudar o prazo, registre o motivo nos comentários e peça à coordenação" : ""));
 }
 function renderizarAlertaAcomp(){
   const el = document.getElementById("alertaAcomp"); if(!el) return;
