@@ -629,8 +629,8 @@ body.admin .aba.so-admin{display:inline-block}
     <div class="modal-rodape">
       <button class="btn btn-vrm btn-mini" id="btnExcluir" onclick="excluirDemanda()" style="display:none">Excluir</button>
       <div class="direita">
-        <button class="btn btn-ver" id="btnConcluir" onclick="concluirRapido()" style="display:none">✓ Marcar concluída</button>
-        <button class="btn btn-lar" onclick="salvarDemanda()">Salvar</button>
+        <button class="btn btn-ver" id="btnConcluir" onclick="concluirRapido()" style="display:none" title="Muda o status para Concluído e salva (exige evidência). Para salvar sem concluir, use Salvar.">✓ Concluir agora</button>
+        <button class="btn btn-lar" onclick="salvarDemanda()" title="Salva com o status escolhido acima">Salvar</button>
       </div>
     </div>
   </div>
@@ -1847,8 +1847,9 @@ function salvarDemanda(){
         registrarAuditoria(novoId, "criacao", "Criação", "", dados.objetivo, quemAcao);
       }
       demandas[novoId] = dados;
+      const eraEdicao = !!idEditando; // fecharModal() zera idEditando
       fecharModal(); renderizarTudo();
-      mostrarToast(idEditando ? "Demanda atualizada" : "Demanda #" + dados.item + " criada");
+      mostrarToast(eraEdicao ? "Demanda #" + dados.item + " atualizada" : "Demanda #" + dados.item + " criada");
     })
     .catch(err => { console.error(err); mostrarToast("Erro ao salvar"); });
 }
